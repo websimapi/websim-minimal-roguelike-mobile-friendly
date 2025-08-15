@@ -14,7 +14,7 @@ html,body,#app{height:100%;margin:0;background:var(--bg);color:var(--fg);font-fa
 .topbar h1{font-size:18px;margin:0;font-weight:700;letter-spacing:0.2px}
 .hud{display:flex;gap:12px;font-size:14px;color:var(--muted)}
 .main{display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}
-canvas#game{background:#f8f8f8;border-radius:12px;max-width:100%;height:auto;box-shadow:0 6px 18px rgba(16,24,40,0.06)}
+canvas#game{width:100%;height:auto;max-width:720px;display:block;margin:0 auto;background:#f8f8f8;border-radius:12px;box-shadow:0 6px 18px rgba(16,24,40,0.06)}
 .controls{display:flex;width:100%;max-width:720px;justify-content:space-between;align-items:center;padding:8px 0}
 .joystick-zone{width:48%;height:120px;position:relative;touch-action:none}
 .buttons{display:flex;flex-direction:column;gap:10px;width:48%;align-items:flex-end}
@@ -29,4 +29,3 @@ canvas#game{background:#f8f8f8;border-radius:12px;max-width:100%;height:auto;box
   .action{padding:10px 14px}
 }
 /* ...existing styles... */
-

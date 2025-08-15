@@ -1,6 +1,7 @@
 /* ...existing code... */
 import nipplejs from "nipplejs";
 import { Howl } from "howler";
+import * as THREE from "three";
 
 /* Simple roguelike-like mobile demo
    - Canvas grid
@@ -50,46 +51,73 @@ spawnEnemies(6);
 const sfxStep = new Howl({ src: ['step.mp3'], volume:0.6 });
 const sfxHit = new Howl({ src: ['hit.mp3'], volume:0.8 });
 
-function tileToScreen(tx, ty){
-  return { sx: tx * TILE, sy: ty * TILE };
-}
+/* Replace 2D canvas rendering with a simple Three.js scene */
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+renderer.setSize(canvas.width, canvas.height, false);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-function drawGrid(){
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-  ctx.strokeStyle = '#eee';
-  ctx.lineWidth = 1;
-  for(let c=0;c<=COLS;c++){
-    let x = c * TILE;
-    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,canvas.height); ctx.stroke();
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf8f8f8);
+
+const camera = new THREE.OrthographicCamera(
+  canvas.width / -2, canvas.width / 2, canvas.height / 2, canvas.height / -2, 0.1, 2000
+);
+camera.position.set(0, 600, 0); // top-down-ish
+camera.lookAt(0, 0, 0);
+
+/* lights */
+const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.9);
+hemi.position.set(0, 200, 0); scene.add(hemi);
+const dir = new THREE.DirectionalLight(0xffffff, 0.6); dir.position.set(100,200,100); scene.add(dir);
+
+/* scene objects: floor grid made of tiles, player and enemy meshes */
+const tileGroup = new THREE.Group();
+const tileMatLight = new THREE.MeshStandardMaterial({ color: 0xffffff });
+const tileMatDark = new THREE.MeshStandardMaterial({ color: 0xf0f0f0 });
+for(let x=0;x<COLS;x++){
+  for(let y=0;y<ROWS;y++){
+    const geom = new THREE.BoxGeometry(TILE-2, 2, TILE-2);
+    const mat = ((x+y)%2===0) ? tileMatLight : tileMatDark;
+    const m = new THREE.Mesh(geom, mat);
+    m.position.set((x - COLS/2 + 0.5)*TILE, -1, (y - ROWS/2 + 0.5)*TILE);
+    tileGroup.add(m);
   }
-  for(let r=0;r<=ROWS;r++){
-    let y = r * TILE;
-    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(canvas.width,y); ctx.stroke();
-  }
 }
+scene.add(tileGroup);
 
-function draw(){
-  drawGrid();
+/* player and enemy mesh pools */
+const playerMesh = new THREE.Mesh(new THREE.BoxGeometry(TILE-10, TILE-10, TILE-10), new THREE.MeshStandardMaterial({color: player.color}));
+playerMesh.castShadow = true;
+scene.add(playerMesh);
 
-  // draw enemies
-  enemies.forEach(e=>{
-    const p = tileToScreen(e.x, e.y);
-    ctx.fillStyle = e.hp>0 ? e.color : '#999';
-    roundRect(ctx, p.sx+6, p.sy+6, TILE-12, TILE-12, 8, true, false);
-    ctx.fillStyle = '#fff';
-    ctx.font = '12px "Space Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(e.hp, p.sx+TILE/2, p.sy+TILE/2 + 4);
+function createEnemyMesh(color){
+  return new THREE.Mesh(new THREE.BoxGeometry(TILE-12, TILE-12, TILE-12), new THREE.MeshStandardMaterial({color}));
+}
+let enemyMeshes = [];
+function syncMeshes(){
+  // ensure meshes match enemies array length
+  while(enemyMeshes.length < enemies.length){
+    const m = createEnemyMesh('#c33');
+    scene.add(m); enemyMeshes.push(m);
+  }
+  while(enemyMeshes.length > enemies.length){
+    const m = enemyMeshes.pop(); scene.remove(m);
+  }
+  // position meshes
+  enemies.forEach((e,i)=>{
+    const m = enemyMeshes[i];
+    m.position.set((e.x - COLS/2 + 0.5)*TILE, TILE/2 - 6, (e.y - ROWS/2 + 0.5)*TILE);
+    m.material.color.set(e.hp>0 ? e.color : '#999');
+    // scale down dead enemies
+    m.scale.y = e.hp>0 ? 1 : 0.5;
   });
+  playerMesh.position.set((player.x - COLS/2 + 0.5)*TILE, TILE/2 - 6, (player.y - ROWS/2 + 0.5)*TILE);
+}
 
-  // draw player
-  const pp = tileToScreen(player.x, player.y);
-  ctx.fillStyle = player.color;
-  roundRect(ctx, pp.sx+4, pp.sy+4, TILE-8, TILE-8, 10, true, false);
-  ctx.fillStyle = '#fff';
-  ctx.font = '12px "Space Mono", monospace';
-  ctx.textAlign = 'center';
-  ctx.fillText('P', pp.sx+TILE/2, pp.sy+TILE/2 + 4);
+/* replace draw() to render Three.js scene */
+function draw(){
+  syncMeshes();
+  renderer.render(scene, camera);
 }
 
 /* small rounded rect helper */
@@ -230,6 +258,7 @@ const manager = nipplejs.create({
   color: '#333'
 });
 
+/* Slow movement: increase throttle to 300ms and block repeated move while joystick still active */
 let moveTimeout = null;
 manager.on('move', (evt, data) => {
   if (!data) return;
@@ -238,9 +267,9 @@ manager.on('move', (evt, data) => {
   // convert angle to cardinal direction
   const dx = Math.round(Math.cos(angle));
   const dy = Math.round(Math.sin(angle));
-  // throttle continuous movement (move every 160ms)
+  // slower throttle: move every 300ms
   if (moveTimeout) return;
-  moveTimeout = setTimeout(()=> moveTimeout = null, 160);
+  moveTimeout = setTimeout(()=> moveTimeout = null, 300);
   tryMove(dx, dy);
 });
 
@@ -258,7 +287,6 @@ window.addEventListener('keydown', (e)=>{
 });
 
 /* initial render */
+syncMeshes();
 updateHud();
 draw();
-/* ...existing code... */
-
