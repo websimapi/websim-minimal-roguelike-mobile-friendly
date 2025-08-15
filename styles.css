@@ -1,0 +1,32 @@
+/* ...existing styles... */
+:root{
+  --bg: #ffffff;
+  --fg: #111111;
+  --muted: #666;
+  --accent: #0b5fff;
+  --ui-radius: 10px;
+  --gap: 12px;
+}
+
+*{box-sizing:border-box}
+html,body,#app{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:"Caladea", "Noto Sans", "Helvetica Neue", Arial, sans-serif}
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #eee}
+.topbar h1{font-size:18px;margin:0;font-weight:700;letter-spacing:0.2px}
+.hud{display:flex;gap:12px;font-size:14px;color:var(--muted)}
+.main{display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px}
+canvas#game{background:#f8f8f8;border-radius:12px;max-width:100%;height:auto;box-shadow:0 6px 18px rgba(16,24,40,0.06)}
+.controls{display:flex;width:100%;max-width:720px;justify-content:space-between;align-items:center;padding:8px 0}
+.joystick-zone{width:48%;height:120px;position:relative;touch-action:none}
+.buttons{display:flex;flex-direction:column;gap:10px;width:48%;align-items:flex-end}
+.action{background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:10px;border:none;font-weight:600;box-shadow:0 4px 10px rgba(16,24,40,0.06)}
+.action:active{transform:translateY(1px)}
+.footer{padding:12px 18px;border-top:1px solid #f0f0f0}
+.log{font-size:13px;color:var(--muted)}
+
+/* small UI for mobile layout */
+@media (max-width:520px){
+  .joystick-zone{height:110px}
+  .action{padding:10px 14px}
+}
+/* ...existing styles... */
+
