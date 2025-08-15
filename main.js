@@ -51,50 +51,68 @@ spawnEnemies(6);
 const sfxStep = new Howl({ src: ['step.mp3'], volume:0.6 });
 const sfxHit = new Howl({ src: ['hit.mp3'], volume:0.8 });
 
-/* Replace 2D canvas rendering with a simple Three.js scene */
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
-renderer.setSize(canvas.width, canvas.height, false);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// Replace 2D canvas rendering with a simple Three.js scene
+let useWebGL = true;
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  renderer.setSize(canvas.width, canvas.height, false);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+} catch (err) {
+  console.warn('WebGL unavailable, falling back to 2D canvas renderer.', err);
+  useWebGL = false;
+  // ensure 2D canvas sizing for fallback
+  canvas.width = Math.min(720, Math.floor(window.innerWidth * 0.95));
+  canvas.height = canvas.width;
+}
 
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xf8f8f8);
-
-const camera = new THREE.OrthographicCamera(
-  canvas.width / -2, canvas.width / 2, canvas.height / 2, canvas.height / -2, 0.1, 2000
-);
-camera.position.set(0, 600, 0); // top-down-ish
-camera.lookAt(0, 0, 0);
+const scene = useWebGL ? new THREE.Scene() : null;
+if (useWebGL) {
+  scene.background = new THREE.Color(0xf8f8f8);
+}
 
 /* lights */
-const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.9);
-hemi.position.set(0, 200, 0); scene.add(hemi);
-const dir = new THREE.DirectionalLight(0xffffff, 0.6); dir.position.set(100,200,100); scene.add(dir);
+if (useWebGL) {
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.9);
+  hemi.position.set(0, 200, 0); scene.add(hemi);
+  const dir = new THREE.DirectionalLight(0xffffff, 0.6); dir.position.set(100,200,100); scene.add(dir);
+}
 
 /* scene objects: floor grid made of tiles, player and enemy meshes */
-const tileGroup = new THREE.Group();
-const tileMatLight = new THREE.MeshStandardMaterial({ color: 0xffffff });
-const tileMatDark = new THREE.MeshStandardMaterial({ color: 0xf0f0f0 });
-for(let x=0;x<COLS;x++){
-  for(let y=0;y<ROWS;y++){
-    const geom = new THREE.BoxGeometry(TILE-2, 2, TILE-2);
-    const mat = ((x+y)%2===0) ? tileMatLight : tileMatDark;
-    const m = new THREE.Mesh(geom, mat);
-    m.position.set((x - COLS/2 + 0.5)*TILE, -1, (y - ROWS/2 + 0.5)*TILE);
-    tileGroup.add(m);
+let tileGroup = null;
+if (useWebGL) {
+  tileGroup = new THREE.Group();
+  const tileMatLight = new THREE.MeshStandardMaterial({ color: 0xffffff });
+  const tileMatDark = new THREE.MeshStandardMaterial({ color: 0xf0f0f0 });
+  for(let x=0;x<COLS;x++){
+    for(let y=0;y<ROWS;y++){
+      const geom = new THREE.BoxGeometry(TILE-2, 2, TILE-2);
+      const mat = ((x+y)%2===0) ? tileMatLight : tileMatDark;
+      const m = new THREE.Mesh(geom, mat);
+      m.position.set((x - COLS/2 + 0.5)*TILE, -1, (y - ROWS/2 + 0.5)*TILE);
+      tileGroup.add(m);
+    }
   }
+  scene.add(tileGroup);
 }
-scene.add(tileGroup);
 
 /* player and enemy mesh pools */
-const playerMesh = new THREE.Mesh(new THREE.BoxGeometry(TILE-10, TILE-10, TILE-10), new THREE.MeshStandardMaterial({color: player.color}));
-playerMesh.castShadow = true;
-scene.add(playerMesh);
+const playerMesh = useWebGL ? new THREE.Mesh(new THREE.BoxGeometry(TILE-10, TILE-10, TILE-10), new THREE.MeshStandardMaterial({color: player.color})) : null;
+if (useWebGL) {
+  playerMesh.castShadow = true;
+  scene.add(playerMesh);
+}
 
 function createEnemyMesh(color){
+  if (!useWebGL) return null;
   return new THREE.Mesh(new THREE.BoxGeometry(TILE-12, TILE-12, TILE-12), new THREE.MeshStandardMaterial({color}));
 }
 let enemyMeshes = [];
 function syncMeshes(){
+  if (!useWebGL){
+    // no 3D meshes to sync for fallback
+    return;
+  }
   // ensure meshes match enemies array length
   while(enemyMeshes.length < enemies.length){
     const m = createEnemyMesh('#c33');
@@ -111,13 +129,38 @@ function syncMeshes(){
     // scale down dead enemies
     m.scale.y = e.hp>0 ? 1 : 0.5;
   });
-  playerMesh.position.set((player.x - COLS/2 + 0.5)*TILE, TILE/2 - 6, (player.y - ROWS/2 + 0.5)*TILE);
+  if (playerMesh) {
+    playerMesh.position.set((player.x - COLS/2 + 0.5)*TILE, TILE/2 - 6, (player.y - ROWS/2 + 0.5)*TILE);
+  }
 }
 
 /* replace draw() to render Three.js scene */
 function draw(){
-  syncMeshes();
-  renderer.render(scene, camera);
+  if (useWebGL){
+    syncMeshes();
+    renderer.render(scene, camera);
+    return;
+  }
+  // 2D fallback rendering: simple grid + squares
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  // compute tile pixel size to fit canvas
+  const pxTile = Math.floor(canvas.width / COLS);
+  // draw tiles
+  for(let x=0;x<COLS;x++){
+    for(let y=0;y<ROWS;y++){
+      const isLight = ((x+y)%2===0);
+      ctx.fillStyle = isLight ? '#ffffff' : '#f0f0f0';
+      ctx.fillRect(x*pxTile, y*pxTile, pxTile, pxTile);
+    }
+  }
+  // draw enemies
+  enemies.forEach(e=>{
+    ctx.fillStyle = e.hp>0 ? '#c33' : '#999';
+    ctx.fillRect(e.x*pxTile + 4, e.y*pxTile + 4, pxTile-8, pxTile-8);
+  });
+  // draw player
+  ctx.fillStyle = player.color;
+  ctx.fillRect(player.x*pxTile + 6, player.y*pxTile + 6, pxTile-12, pxTile-12);
 }
 
 /* small rounded rect helper */
@@ -258,18 +301,21 @@ const manager = nipplejs.create({
   color: '#333'
 });
 
-/* Slow movement: increase throttle to 300ms and block repeated move while joystick still active */
+// Slow movement: increase throttle to 300ms and block repeated move while joystick still active
 let moveTimeout = null;
+let lastMoveAt = 0;
+const MOVE_COOLDOWN = 300; // ms
+
 manager.on('move', (evt, data) => {
   if (!data) return;
+  const now = performance.now();
+  if (now - lastMoveAt < MOVE_COOLDOWN) return;
   const angle = data.angle ? data.angle.radian : null;
   if (angle === null) return;
   // convert angle to cardinal direction
   const dx = Math.round(Math.cos(angle));
   const dy = Math.round(Math.sin(angle));
-  // slower throttle: move every 300ms
-  if (moveTimeout) return;
-  moveTimeout = setTimeout(()=> moveTimeout = null, 300);
+  lastMoveAt = now;
   tryMove(dx, dy);
 });
 
@@ -279,11 +325,13 @@ manager.on('end', () => {
 
 /* keyboard fallback for desktop: arrow keys or WASD */
 window.addEventListener('keydown', (e)=>{
-  if (['ArrowUp','w','W'].includes(e.key)) tryMove(0,-1);
-  if (['ArrowDown','s','S'].includes(e.key)) tryMove(0,1);
-  if (['ArrowLeft','a','A'].includes(e.key)) tryMove(-1,0);
-  if (['ArrowRight','d','D'].includes(e.key)) tryMove(1,0);
-  if (e.key === ' ') document.getElementById('btn-attack').click();
+  const now = performance.now();
+  if (now - lastMoveAt < MOVE_COOLDOWN) return;
+  if (['ArrowUp','w','W'].includes(e.key)){ lastMoveAt = now; tryMove(0,-1); }
+  if (['ArrowDown','s','S'].includes(e.key)){ lastMoveAt = now; tryMove(0,1); }
+  if (['ArrowLeft','a','A'].includes(e.key)){ lastMoveAt = now; tryMove(-1,0); }
+  if (['ArrowRight','d','D'].includes(e.key)){ lastMoveAt = now; tryMove(1,0); }
+  if (e.key === ' '){ lastMoveAt = now; document.getElementById('btn-attack').click(); }
 });
 
 /* initial render */
